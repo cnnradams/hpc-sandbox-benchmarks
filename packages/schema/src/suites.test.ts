@@ -24,6 +24,7 @@ describe("suite registry", () => {
 			"system",
 			"memory",
 			"disk",
+			"network",
 			"realworld-mastra",
 			"realworld-better-auth",
 			"realworld-openclaw",
@@ -63,6 +64,7 @@ describe("suite registry", () => {
 		// over the unpinned half instead of dropping the suite from the gate entirely.
 		const PINNED_PREFIXES = ["pgbench_"];
 		const profilesOf = {
+			network: ["pts/network-loopback"],
 			memory: ["pts/stream"],
 			system: ["pts/pybench", "pts/sqlite-speedtest"],
 		} as const;
