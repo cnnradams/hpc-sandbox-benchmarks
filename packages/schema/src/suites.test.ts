@@ -25,6 +25,7 @@ describe("suite registry", () => {
 			"memory",
 			"disk",
 			"network",
+			"cpu-generic",
 			"realworld-mastra",
 			"realworld-better-auth",
 			"realworld-openclaw",
@@ -65,6 +66,7 @@ describe("suite registry", () => {
 		const PINNED_PREFIXES = ["pgbench_"];
 		const profilesOf = {
 			network: ["pts/network-loopback"],
+			"cpu-generic": ["pts/c-ray", "pts/compress-zstd"],
 			memory: ["pts/stream"],
 			system: ["pts/pybench", "pts/sqlite-speedtest"],
 		} as const;
