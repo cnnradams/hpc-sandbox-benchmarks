@@ -204,22 +204,34 @@ _configure_pts_batch() {
 	# The config lives at /etc/phoronix-test-suite.xml for root (the sandbox case) or under $HOME for
 	# unprivileged runs. Idempotent under retry: once any call has landed the wanted value on disk,
 	# later verifications pass even if their own batch-setup hiccuped.
-	local want cfg
+	local want user_cfg
 	if [ "${PTS_RUN_ALL_TEST_COMBINATIONS:-y}" = "n" ]; then
 		want="FALSE"
 	else
 		want="TRUE"
 	fi
-	# pts_user_dir, NOT a hard-coded ${HOME}: PTS resolves its user dir from the passwd home, so a
-	# sandbox that overrides HOME would have batch-setup write the flip to the passwd home while this
-	# check grepped the env path — failing verification and skipping every pinned leaf despite a
-	# successful flip. batch-setup above has already initialized PTS state, so this resolves the dir
-	# PTS actually uses.
-	for cfg in /etc/phoronix-test-suite.xml "$(pts_user_dir)/user-config.xml"; do
-		if [ -f "$cfg" ] && grep -q "<RunAllTestCombinations>${want}</RunAllTestCombinations>" "$cfg"; then
-			return 0
-		fi
-	done
+	# pts_init BEFORE the first pts_user_dir: pts_user_dir detects the data dir by probing for
+	# core.pt2so and then CACHES the answer for the life of the process. This function is the first
+	# thing to touch PTS in a run, so without an explicit init the probe can miss (no core.pt2so yet)
+	# and permanently cache ${HOME}/.phoronix-test-suite — the wrong dir for the root sandbox, where
+	# PTS keeps its state under /var/lib. Every later lookup (this check, the install probe, the
+	# composite search) would then read a path PTS never writes. pts_init is idempotent and cheap.
+	pts_init
+	# Verify the ONE file PTS actually consults — not a first-match-wins OR over the system-wide
+	# config. A stale /etc/phoronix-test-suite.xml holding the wanted value while user-config.xml (the
+	# file PTS reads) holds the opposite would green-light a pinned run that then ignores PRESET_OPTIONS
+	# and fans out the whole option matrix: precisely the failure this check exists to prevent.
+	user_cfg="$(pts_user_dir)/user-config.xml"
+	if [ -f "$user_cfg" ]; then
+		grep -q "<RunAllTestCombinations>${want}</RunAllTestCombinations>" "$user_cfg" && return 0
+		return 1
+	fi
+	# No user-config at all: PTS never initialized a user dir, so the system-wide config is what it
+	# will fall back to.
+	if [ -f /etc/phoronix-test-suite.xml ] &&
+		grep -q "<RunAllTestCombinations>${want}</RunAllTestCombinations>" /etc/phoronix-test-suite.xml; then
+		return 0
+	fi
 	return 1
 }
 
