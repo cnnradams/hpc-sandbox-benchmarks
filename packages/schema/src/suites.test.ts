@@ -80,19 +80,22 @@ describe("suite registry", () => {
 		}
 	});
 
-	it("pins the pgbench PINNED-subset suite to its curated override keys", () => {
-		// system (pgbench) deliberately declares a SUBSET of its profile's catalogued combinations — the
-		// one (scale, clients) point per mode the producer pins via PRESET_OPTIONS — so a catalog mirror
-		// can't gate it. Every declared subset id is also a curated pts-overrides key, so equality against
-		// the override keys catches a wrong-axis id: with all 160 combinations catalogued, a typo'd scale
-		// would otherwise pass the suite contract and just never receive samples.
+	it("pins the PRESET_OPTIONS subsets to their curated override keys", () => {
+		// system (pgbench) and disk (fio) deliberately declare SUBSETS of their profiles' catalogued
+		// combinations — exactly the scenarios their producer tasks pin. A full catalog mirror cannot
+		// gate a subset, so equality with the curated override keys catches a wrong axis/value that is
+		// schema-valid but would never receive samples.
 		const overrideKeys = Object.keys(ptsOverrides);
-		const declared: string[] = [...SUITES.system.metrics]
-			.filter((id) => id.startsWith("pgbench_"))
-			.sort();
-		const curated = overrideKeys.filter((id) => id.startsWith("pgbench_")).sort();
-		expect(declared.length).toBeGreaterThan(0);
-		expect(declared).toEqual(curated);
+		const subsets = [
+			{ suite: "system", prefix: "pgbench_" },
+			{ suite: "disk", prefix: "fio_" },
+		] as const;
+		for (const { suite, prefix } of subsets) {
+			const declared: string[] = SUITES[suite].metrics.filter((id) => id.startsWith(prefix)).sort();
+			const curated = overrideKeys.filter((id) => id.startsWith(prefix)).sort();
+			expect(declared.length).toBeGreaterThan(0);
+			expect(declared).toEqual(curated);
+		}
 	});
 
 	it("keeps command timeouts within the requested sandbox lifetime", () => {
