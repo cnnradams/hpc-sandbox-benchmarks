@@ -140,8 +140,8 @@ export function snapshotDestroyedMessage(name: string, deleted: number, reason: 
 	);
 }
 
-/** Daytona's transient registry preserves the source repository path and replaces its source tag
- *  with a unique upload tag. Pure so the security-sensitive path construction is unit-testable. */
+/** Daytona's transient registry preserves the source repository path and replaces its source tag or
+ *  digest with a unique upload tag. Pure so the security-sensitive path construction is unit-testable. */
 export function daytonaTransientRef(
 	access: Pick<RegistryPushAccessDto, "registryUrl" | "project">,
 	image: string,
@@ -149,9 +149,12 @@ export function daytonaTransientRef(
 ): string {
 	const registry = access.registryUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
 	const project = access.project.replace(/^\/+|\/+$/g, "");
-	const lastSlash = image.lastIndexOf("/");
-	const lastColon = image.lastIndexOf(":");
-	const repository = lastColon > lastSlash ? image.slice(0, lastColon) : image;
+	const digest = image.indexOf("@");
+	const imageWithoutDigest = digest === -1 ? image : image.slice(0, digest);
+	const lastSlash = imageWithoutDigest.lastIndexOf("/");
+	const lastColon = imageWithoutDigest.lastIndexOf(":");
+	const repository =
+		lastColon > lastSlash ? imageWithoutDigest.slice(0, lastColon) : imageWithoutDigest;
 	if (!(registry && project && repository && tag)) {
 		throw new Error("Daytona transient registry returned an incomplete upload destination");
 	}

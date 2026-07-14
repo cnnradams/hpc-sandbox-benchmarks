@@ -49,6 +49,16 @@ describe("daytonaTransientRef", () => {
 		).toBe("registry.example:5000/transient/registry.example:5000/org/image:upload");
 	});
 
+	it("replaces an immutable source digest with the transient upload tag", () => {
+		expect(
+			daytonaTransientRef(
+				{ registryUrl: "https://cr.app.daytona.io", project: "sbox-transient" },
+				"ghcr.io/starslingdev/toolchain@sha256:c70601f8c3c93bf6",
+				"20260714060245",
+			),
+		).toBe("cr.app.daytona.io/sbox-transient/ghcr.io/starslingdev/toolchain:20260714060245");
+	});
+
 	it("rejects incomplete registry credentials before invoking Docker", () => {
 		expect(() =>
 			daytonaTransientRef(
