@@ -159,6 +159,22 @@ pts_user_dir() {
 	echo "$dir"
 }
 
+# Resolve the config file PTS itself reads and writes, mirroring its own selection order
+# (pts_config::get_config_file_location + pts_config_nye_XmlReader::__construct, v10.8.4). PTS sets
+# PTS_IS_DAEMONIZED_SERVER_PROCESS whenever /var/lib AND /etc are both writable — i.e. whenever it
+# runs as root, which is every sandbox provider here — and in that mode it uses
+# /etc/phoronix-test-suite.xml UNCONDITIONALLY, without so much as probing the user dir. So under
+# root, user-config.xml is the file PTS never touches, and /etc is the live config. Only an
+# unprivileged run falls through to ${PTS_USER_PATH}/user-config.xml — and even then a writable
+# /etc/phoronix-test-suite.xml, if one exists, still wins.
+pts_config_file() {
+	if { [ -w /var/lib ] && [ -w /etc ]; } || [ -w /etc/phoronix-test-suite.xml ]; then
+		echo /etc/phoronix-test-suite.xml
+		return 0
+	fi
+	echo "$(pts_user_dir)/user-config.xml"
+}
+
 # Configure PTS batch mode in the current process. Must run before batch-run, since mise subtasks
 # don't inherit the parent's env.
 _configure_pts_batch() {
@@ -204,7 +220,7 @@ _configure_pts_batch() {
 	# The config lives at /etc/phoronix-test-suite.xml for root (the sandbox case) or under $HOME for
 	# unprivileged runs. Idempotent under retry: once any call has landed the wanted value on disk,
 	# later verifications pass even if their own batch-setup hiccuped.
-	local want user_cfg
+	local want cfg
 	if [ "${PTS_RUN_ALL_TEST_COMBINATIONS:-y}" = "n" ]; then
 		want="FALSE"
 	else
@@ -217,22 +233,13 @@ _configure_pts_batch() {
 	# PTS keeps its state under /var/lib. Every later lookup (this check, the install probe, the
 	# composite search) would then read a path PTS never writes. pts_init is idempotent and cheap.
 	pts_init
-	# Verify the ONE file PTS actually consults — not a first-match-wins OR over the system-wide
-	# config. A stale /etc/phoronix-test-suite.xml holding the wanted value while user-config.xml (the
-	# file PTS reads) holds the opposite would green-light a pinned run that then ignores PRESET_OPTIONS
-	# and fans out the whole option matrix: precisely the failure this check exists to prevent.
-	user_cfg="$(pts_user_dir)/user-config.xml"
-	if [ -f "$user_cfg" ]; then
-		grep -q "<RunAllTestCombinations>${want}</RunAllTestCombinations>" "$user_cfg" && return 0
-		return 1
-	fi
-	# No user-config at all: PTS never initialized a user dir, so the system-wide config is what it
-	# will fall back to.
-	if [ -f /etc/phoronix-test-suite.xml ] &&
-		grep -q "<RunAllTestCombinations>${want}</RunAllTestCombinations>" /etc/phoronix-test-suite.xml; then
-		return 0
-	fi
-	return 1
+	# Verify the ONE file PTS actually consults (pts_config_file), never a first-match-wins OR across
+	# both candidates: a stale copy of the OTHER file holding the wanted value would green-light a
+	# pinned run that then ignores PRESET_OPTIONS and fans out the whole option matrix — precisely the
+	# failure this check exists to prevent. A missing config means batch-setup wrote nothing at all.
+	cfg="$(pts_config_file)"
+	[ -f "$cfg" ] || return 1
+	grep -q "<RunAllTestCombinations>${want}</RunAllTestCombinations>" "$cfg"
 }
 
 # Ensure phoronix-test-suite is available, configuring batch mode. The toolchain image bakes PTS, so
