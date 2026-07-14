@@ -175,6 +175,48 @@ pts_config_file() {
 	echo "$(pts_user_dir)/user-config.xml"
 }
 
+# Candidate PTS state roots. Keeping the list in one place makes install diagnostics useful across
+# root and unprivileged provider images.
+_pts_data_dirs=("${HOME}/.phoronix-test-suite" /var/lib/phoronix-test-suite /root/.phoronix-test-suite)
+
+# Ask PTS whether the fully-qualified profile is installed. The on-disk manifest name is an internal,
+# version-dependent detail (10.8.4 writes pts-install.json; older releases wrote .xml), while this is
+# the same public command the image bake uses to verify every preinstalled profile.
+_pts_is_installed() {
+	phoronix-test-suite list-installed-tests 2>/dev/null | awk '{print $1}' | grep -qxF -- "$1"
+}
+
+# Installation failures are otherwise opaque because PTS can exit 0 after a compiler/dependency
+# failure. Emit its own installed list, candidate data roots, and the newest install-failed.log. This
+# is diagnostic-only and callers run it best-effort, so it cannot turn an honest skip into a crash.
+_pts_install_diagnostics() {
+	local test_name="$1"
+	echo "--- PTS install diagnostics: ${test_name} ---"
+	echo "user=$(id -un 2>/dev/null) HOME=${HOME}"
+	echo "resolved pts_user_dir=$(pts_user_dir)"
+	echo "resolved pts_config_file=$(pts_config_file)"
+	local d
+	for d in "${_pts_data_dirs[@]}"; do
+		[ -e "$d/core.pt2so" ] && echo "  core.pt2so present in: $d"
+	done
+	echo "  phoronix-test-suite list-installed-tests:"
+	phoronix-test-suite list-installed-tests 2>/dev/null | sed 's/^/    /' || true
+	echo "  install manifests on disk:"
+	find "${_pts_data_dirs[@]}" -maxdepth 5 \( -name pts-install.json -o -name pts-install.xml \) \
+		2>/dev/null | sed 's/^/    /' || true
+	echo "  installed-tests tree ($(pts_user_dir)/installed-tests):"
+	find "$(pts_user_dir)/installed-tests" -maxdepth 3 2>/dev/null | sed 's/^/    /' | head -40 || true
+	local log
+	log=$(find "${_pts_data_dirs[@]}" -name install-failed.log -exec ls -t {} + 2>/dev/null | head -1)
+	if [ -n "$log" ] && [ -f "$log" ]; then
+		echo "  install-failed.log ($log), last 40 lines:"
+		tail -40 "$log" 2>/dev/null | sed 's/^/    /' || true
+	else
+		echo "  (no install-failed.log found under any candidate data dir)"
+	fi
+	echo "--- end diagnostics ---"
+}
+
 # Configure PTS batch mode in the current process. Must run before batch-run, since mise subtasks
 # don't inherit the parent's env.
 _configure_pts_batch() {
@@ -254,15 +296,15 @@ ensure_pts() {
 			local tmp_deb
 			tmp_deb="$(mktemp /tmp/pts-XXXXXX.deb)"
 			# Group with `|| true` so a failed install can't abort a caller running under `set -e` —
-			# ensure_pts's contract is to return 1 gracefully so the caller can skip.
-			# The package list mirrors the harness setup fallback (packages/harness/src/lib/setup.ts):
+			# ensure_pts's contract is to return 1 gracefully so the caller can skip. This is the
+			# last-resort stock-image path; keep the package set aligned with setup.ts and 00-apt.sh.
 			# php for PTS itself, the build toolchain for the source-built profiles, libaio-dev (fio's
-			# Linux AIO engine), libicu-dev (postgres's configure hard-requires ICU), and the probe deps
-			# — without them the profiles install "successfully" and then burn their timed runs failing.
+			# Linux AIO engine), libicu-dev (postgres), tcl (sqlite), stress-ng (hardlink), and probes.
 			(curl -fsSL "$deb_url" -o "$tmp_deb" &&
-				${SUDO:-} apt-get update -qq &&
-				${SUDO:-} apt-get install -y -qq php-cli php-xml build-essential flex bison bc \
-					libelf-dev libssl-dev libaio-dev libicu-dev dnsutils jq netcat-openbsd iputils-ping &&
+				${SUDO:-} apt-get -o Acquire::Retries=3 update -qq &&
+				${SUDO:-} apt-get install -y -qq php-cli php-xml build-essential autoconf flex bison bc \
+					libelf-dev libssl-dev libaio-dev libicu-dev dnsutils jq netcat-openbsd iputils-ping \
+					tcl stress-ng unzip procps &&
 				${SUDO:-} dpkg -i "$tmp_deb") || true
 			rm -f "$tmp_deb"
 		fi
@@ -335,35 +377,24 @@ run_pts_benchmark() {
 	save_name="benchmark-$(printf '%s' "$prefix" | tr -cs 'a-z0-9' '-')"
 	export TEST_RESULTS_NAME="$save_name"
 
-	# Skip the install for a version-pinned test that is already on disk (the toolchain image
-	# pre-installs every registered profile): batch-install would only no-op through several seconds
-	# of PHP. Probe the ONE data dir this PTS invocation will actually use (pts_init first, so
-	# pts_user_dir doesn't cache the $HOME fallback on a fresh machine — the fio_direct_choice
-	# precedent), and require the pts-install.json manifest, not the bare directory: PTS only treats a
-	# test as installed once that manifest exists, so a batch-install killed mid-build would otherwise
-	# permanently disable both install and run. (Trade-off vs full batch-install: PTS's same-version
-	# reinstall triggers — installer checksum, system hash — are bypassed for baked profiles.)
-	local installed=""
+	# Skip the install for a profile PTS itself reports installed. Do not infer this from an internal
+	# manifest filename; `_pts_is_installed` is version-agnostic and matches the bake verification.
 	pts_init
-	if [ -f "$(pts_user_dir)/installed-tests/${test_name}/pts-install.json" ]; then
-		installed=1
-	fi
-	if [ -n "$installed" ]; then
+	if _pts_is_installed "$test_name"; then
 		echo "=== PTS test already installed (baked): ${test_name} ==="
 	else
 		echo "=== Installing PTS test: ${test_name} ==="
 		phoronix-test-suite batch-install "$test_name" 2>&1 || {
 			echo "WARNING: PTS install of ${test_name} failed"
+			( set +e; _pts_install_diagnostics "$test_name" ) || true
 			skip_result "PTS install of ${test_name} failed" "$prefix"
 			return 0
 		}
-		# PTS EXITS 0 EVEN WHEN AN INSTALL FAILS (it writes install-failed.log and moves on), so the
-		# `||` branch above is dead for the common failure — a missing build dependency. Without this
-		# the leaf proceeds to batch-run, burns its whole budget producing nothing, and lands on the
-		# generic "produced no composite.xml" skip that names the wrong cause. Re-probe the manifest.
-		if [ ! -f "$(pts_user_dir)/installed-tests/${test_name}/pts-install.json" ]; then
-			echo "WARNING: PTS reported success but ${test_name} is not installed (see install-failed.log)"
-			skip_result "PTS install of ${test_name} failed (exit 0, no pts-install.json)" "$prefix"
+		# PTS can exit 0 even when compilation failed, so verify through its installed-test registry.
+		if ! _pts_is_installed "$test_name"; then
+			echo "WARNING: PTS reported success but ${test_name} is not installed"
+			( set +e; _pts_install_diagnostics "$test_name" ) || true
+			skip_result "PTS install of ${test_name} failed (exit 0, not in list-installed-tests)" "$prefix"
 			return 0
 		fi
 	fi

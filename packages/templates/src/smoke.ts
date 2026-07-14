@@ -37,7 +37,8 @@ export interface SmokeExecResult {
 }
 export type SmokeExec = (cmd: string) => Promise<SmokeExecResult>;
 
-const expectedPtsProfileCount = pins.ptsInstallTests.split(/\s+/).filter(Boolean).length;
+const expectedPtsProfiles = pins.ptsInstallTests.split(/\s+/).filter(Boolean);
+const expectedPtsProfileCount = expectedPtsProfiles.length;
 
 /**
  * The probes, in run order. Expects are pinned to the same pins.ts that built the image, so this
@@ -63,8 +64,10 @@ export const smokeChecks: readonly SmokeCheck[] = [
 	{
 		name: "pts-installed-tests",
 		cmd:
-			"count=$(find /var/lib/phoronix-test-suite/installed-tests -name pts-install.json -type f | wc -l); " +
-			`echo "pts-profile-count=$count"; test "$count" -eq ${expectedPtsProfileCount}`,
+			'installed="$(phoronix-test-suite list-installed-tests 2>/dev/null)"; ' +
+			`for test in ${expectedPtsProfiles.join(" ")}; do ` +
+			`printf '%s\\n' "$installed" | awk '{print $1}' | grep -qxF -- "pts/$test" || exit 1; ` +
+			`done; echo "pts-profile-count=${expectedPtsProfileCount}"`,
 		expect: `pts-profile-count=${expectedPtsProfileCount}`,
 	},
 	// The enforced verification manifest is present (proves the base build's 99-manifest step ran)…

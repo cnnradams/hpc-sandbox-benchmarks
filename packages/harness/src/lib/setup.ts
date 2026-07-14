@@ -87,26 +87,33 @@ export function setupSteps(suite: Suite): SetupStep[] {
 	}
 
 	if (suite.setupPts) {
+		// Refresh the apt index and ensure PTS's build/runtime deps at runtime unconditionally. A baked
+		// image deliberately cleans /var/lib/apt/lists, while a stock-image provider must compile every
+		// profile locally; in either case PTS's own dependency install needs a usable package index.
+		// Best-effort lets a healthy baked image proceed when a provider cannot reach its distro mirror.
+		// Keep this set aligned with packages/templates/images/base/scripts/00-apt.sh.
+		const ptsDeps =
+			"php-cli php-xml build-essential autoconf flex bison bc libelf-dev libssl-dev " +
+			"libaio-dev libicu-dev dnsutils jq netcat-openbsd iputils-ping tcl stress-ng unzip procps";
+		steps.push({
+			label: "ensure PTS build deps + fresh apt index",
+			script:
+				"$SUDO apt-get -o Acquire::Retries=3 update -qq || true; " +
+				`$SUDO apt-get install -y -qq ${ptsDeps} || echo "WARNING: apt dep refresh failed (best-effort); relying on the baked image"`,
+			timeoutMs: 15 * MIN,
+		});
 		steps.push({
 			label: "setup phoronix-test-suite",
-			// No-op on pre-baked images.
+			// No-op on pre-baked images; on stock images the step above already populated apt's index and
+			// installed the profile build dependencies.
 			script:
 				"command -v phoronix-test-suite >/dev/null 2>&1 || { " +
 				[
 					`curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "https://github.com/phoronix-test-suite/phoronix-test-suite/releases/download/v${PTS_VERSION}/phoronix-test-suite_${PTS_VERSION}_all.deb" -o /tmp/phoronix-test-suite.deb`,
-					"$SUDO apt-get update -qq",
-					// libaio-dev: fio's libaio engine (disk suite). libicu-dev: postgres's configure hard-
-					// requires ICU (pgbench). dnsutils+jq: the system provider probe. netcat-openbsd:
-					// network-loopback's dd|nc runner. stress-ng: the disk suite's hardlink leaf (its
-					// `command -v` guard would otherwise silently skip the metric on stock images while
-					// the fio metrics report). All no-ops on the pre-baked image.
-					// tcl: sqlite-speedtest builds SQLite from source and its Makefile shells out to `tclsh`
-					// to generate opcodes.h — without it the build dies with exit 127 and PTS still exits 0.
-					"$SUDO apt-get install -y -qq php-cli php-xml build-essential flex bison bc libelf-dev libssl-dev libaio-dev libicu-dev dnsutils jq netcat-openbsd iputils-ping tcl stress-ng",
 					"($SUDO dpkg -i /tmp/phoronix-test-suite.deb || $SUDO apt-get install -y -qq -f)",
 				].join(" && ") +
 				"; }; phoronix-test-suite version",
-			timeoutMs: 15 * MIN,
+			timeoutMs: 10 * MIN,
 			retries: 2,
 		});
 	}

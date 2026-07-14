@@ -12,8 +12,18 @@ describe("setupSteps", () => {
 			"install mise",
 			"trust mise config",
 			"setup node 22 + pnpm 10",
+			"ensure PTS build deps + fresh apt index",
 			"setup phoronix-test-suite",
 		]);
+	});
+
+	it("refreshes apt + build deps for every PTS suite, including a stale baked image", () => {
+		const ptsStep = setupSteps(SUITES["cpu-node"]).find(
+			(step) => step.label === "ensure PTS build deps + fresh apt index",
+		);
+		expect(ptsStep?.script).toMatch(/apt-get.*update/);
+		expect(ptsStep?.script).toContain("autoconf");
+		expect(ptsStep?.script).not.toContain("command -v phoronix-test-suite");
 	});
 
 	it("does not install repository developer tools inside benchmark sandboxes", () => {
