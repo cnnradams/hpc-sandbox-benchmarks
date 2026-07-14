@@ -64,9 +64,9 @@ export const smokeChecks: readonly SmokeCheck[] = [
 	{
 		name: "pts-installed-tests",
 		cmd:
-			'installed="$(phoronix-test-suite list-installed-tests 2>/dev/null)"; ' +
+			'installed="$(PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/ phoronix-test-suite list-installed-tests 2>/dev/null)"; ' +
 			`for test in ${expectedPtsProfiles.join(" ")}; do ` +
-			`printf '%s\\n' "$installed" | awk '{print $1}' | grep -qxF -- "pts/$test" || exit 1; ` +
+			`printf '%s\\n' "$installed" | awk '{print $1}' | grep -qxF -- "pts/$test" || { printf 'missing pts/%s\\n%s\\n' "$test" "$installed"; exit 1; }; ` +
 			`done; echo "pts-profile-count=${expectedPtsProfileCount}"`,
 		expect: `pts-profile-count=${expectedPtsProfileCount}`,
 	},

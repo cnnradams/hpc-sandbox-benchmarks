@@ -40,6 +40,10 @@ describe("sandbox preamble", () => {
 	it("does not auto-install repository developer tools when running benchmark tasks", () => {
 		expect(PREAMBLE).toContain("MISE_TASK_RUN_AUTO_INSTALL=0");
 	});
+
+	it("reuses the baked PTS registry for an injected unprivileged runtime user", () => {
+		expect(PREAMBLE).toContain("PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/");
+	});
 });
 
 describe("shellQuote", () => {

@@ -62,6 +62,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 # > These MUST persist at runtime, so they stay ENV.
 ENV MISE_DATA_DIR=/usr/local/share/mise \
     MISE_CONFIG_DIR=/etc/mise \
+    PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/ \
     PATH=/usr/local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # > Login bash with pipefail so a failure anywhere in a piped RUN (and inside the scripts) aborts
@@ -96,11 +97,11 @@ RUN IMAGE_NAME="${IMAGE_NAME}" IMAGE_VERSION="${IMAGE_VERSION}" BASE_IMAGE="${BA
     bash /tmp/build/scripts/orchestrator.sh 99-manifest.sh \
     && rm -rf /tmp/build
 
-# > Security note: this image intentionally runs as root. Sandbox providers manage their own user
-# > namespace/isolation around it, and the PTS suites + their root-owned state under
-# > /var/lib/phoronix-test-suite assume root at runtime. Hardening is therefore done by minimizing the
-# > image (digest-pinned base, no sudo, --no-install-recommends, pruned apt lists) rather than dropping
-# > privileges. Any setuid binary added later should be justified here.
+# > Security note: the generic image defaults to root, while E2B-compatible template builders inject
+# > an unprivileged runtime user. PTS_USER_PATH_OVERRIDE keeps both identities on the same pre-baked
+# > state under /var/lib/phoronix-test-suite; 20-pts.sh grants sandbox users write access because PTS
+# > writes per-run config and results there. Isolation remains the provider's outer VM/container
+# > boundary. Any setuid binary added later should be justified here.
 #
 # > Plain `docker build` yields the generic toolchain image. Provider glue lives in the variant
 # > Dockerfiles (FROM this image) — never here — so these layers stay shared across providers.

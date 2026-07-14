@@ -178,6 +178,9 @@ export const PREAMBLE = [
 	// Distro pythons are PEP 668 externally-managed, but PTS profiles pip-install their harness —
 	// fine in a throwaway sandbox; the baked image sets the same.
 	"export PIP_BREAK_SYSTEM_PACKAGES=1",
+	// E2B-compatible builders inject an unprivileged runtime user. Point PTS at the root-baked profile
+	// registry explicitly even if a provider strips the Docker ENV while importing the image.
+	"if [ -d /var/lib/phoronix-test-suite ]; then export PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/; fi",
 	// Honour each PTS profile's TimesToRun (lib/bench.sh otherwise forces a single pass). The sandbox
 	// is the statistical-confidence path: the in-sandbox repeats give p50/stdev per Metric.
 	// BENCH_PASSES=1 (host env) opts a run out for fast contract-verification iteration -- one pass

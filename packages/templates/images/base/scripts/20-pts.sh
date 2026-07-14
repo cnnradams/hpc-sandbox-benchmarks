@@ -72,3 +72,10 @@ find "${cache_dir}" -maxdepth 1 -type f ! -name pts-download-cache.json -print0 
 			rm -f "${cached}"
 		fi
 	done
+
+# > E2B and Novita inject an unprivileged runtime user after importing this image. PTS otherwise
+# > switches from the root bake's /var/lib state to $HOME/.phoronix-test-suite, making every baked
+# > profile invisible. The image ENV pins PTS_USER_PATH_OVERRIDE to this existing directory; make the
+# > ephemeral benchmark state writable so that user can create batch config and result XML beside the
+# > read-mostly installed profiles. Provider isolation is the outer security boundary for this image.
+chmod -R a+rwX /var/lib/phoronix-test-suite

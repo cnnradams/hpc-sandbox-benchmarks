@@ -17,6 +17,7 @@ describe("@sandbox-benchmarks/templates smoke", () => {
 		const pts = smokeChecks.find((check) => check.name === "pts-installed-tests");
 		expect(pts?.expect).toBe("pts-profile-count=9");
 		expect(pts?.cmd).toContain("phoronix-test-suite list-installed-tests");
+		expect(pts?.cmd).toContain("PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/");
 		expect(pts?.cmd).toContain("node-web-tooling-1.0.1");
 		expect(pts?.cmd).toContain('echo "pts-profile-count=9"');
 	});

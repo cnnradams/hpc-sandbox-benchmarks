@@ -135,9 +135,16 @@ bench_cmd() {
 
 # --- Phoronix Test Suite (PTS) helpers ---
 
-# Locate PTS's data directory. PTS uses $HOME/.phoronix-test-suite for an unprivileged user but
-# /var/lib/phoronix-test-suite for root (the case on sandbox runners). Detected by core.pt2so, which
-# pts_init guarantees exists. Cached for the shell.
+# The toolchain bakes profiles as root under /var/lib, but E2B-compatible providers inject an
+# unprivileged runtime user. PTS 10.8.4 supports this official override when the directory exists.
+# Set it here as a fallback in case an image importer strips the Docker ENV; the harness preamble does
+# the same before setup/smoke commands, so all PTS call sites see one registry.
+if [ -d /var/lib/phoronix-test-suite ]; then
+	export PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/
+fi
+
+# Locate PTS's effective data directory. Prefer its supported override, then probe legacy root/user
+# locations by core.pt2so, which pts_init guarantees exists. Cached for the shell.
 _pts_user_dir_cached=""
 pts_init() {
 	# system-info is cheap and writes core.pt2so on first run; swallow all output.
@@ -148,8 +155,9 @@ pts_user_dir() {
 		echo "$_pts_user_dir_cached"
 		return 0
 	fi
-	local cand dir="${HOME}/.phoronix-test-suite"
-	for cand in "${HOME}/.phoronix-test-suite" "/var/lib/phoronix-test-suite" "/root/.phoronix-test-suite"; do
+	local cand dir="${PTS_USER_PATH_OVERRIDE:-${HOME}/.phoronix-test-suite}"
+	for cand in "${PTS_USER_PATH_OVERRIDE:-}" "${HOME}/.phoronix-test-suite" "/var/lib/phoronix-test-suite" "/root/.phoronix-test-suite"; do
+		[ -n "$cand" ] || continue
 		if [ -e "${cand}/core.pt2so" ]; then
 			dir="$cand"
 			break
@@ -164,9 +172,9 @@ pts_user_dir() {
 # PTS_IS_DAEMONIZED_SERVER_PROCESS whenever /var/lib AND /etc are both writable — i.e. whenever it
 # runs as root, which is every sandbox provider here — and in that mode it uses
 # /etc/phoronix-test-suite.xml UNCONDITIONALLY, without so much as probing the user dir. So under
-# root, user-config.xml is the file PTS never touches, and /etc is the live config. Only an
-# unprivileged run falls through to ${PTS_USER_PATH}/user-config.xml — and even then a writable
-# /etc/phoronix-test-suite.xml, if one exists, still wins.
+# root, user-config.xml is the file PTS never touches, and /etc is the live config. An unprivileged
+# run falls through to ${PTS_USER_PATH}/user-config.xml (the baked override here) — and even then a
+# writable /etc/phoronix-test-suite.xml, if one exists, still wins.
 pts_config_file() {
 	if { [ -w /var/lib ] && [ -w /etc ]; } || [ -w /etc/phoronix-test-suite.xml ]; then
 		echo /etc/phoronix-test-suite.xml
@@ -177,7 +185,7 @@ pts_config_file() {
 
 # Candidate PTS state roots. Keeping the list in one place makes install diagnostics useful across
 # root and unprivileged provider images.
-_pts_data_dirs=("${HOME}/.phoronix-test-suite" /var/lib/phoronix-test-suite /root/.phoronix-test-suite)
+_pts_data_dirs=("${PTS_USER_PATH_OVERRIDE:-${HOME}/.phoronix-test-suite}" "${HOME}/.phoronix-test-suite" /var/lib/phoronix-test-suite /root/.phoronix-test-suite)
 
 # Ask PTS whether the fully-qualified profile is installed. The on-disk manifest name is an internal,
 # version-dependent detail (10.8.4 writes pts-install.json; older releases wrote .xml), while this is
