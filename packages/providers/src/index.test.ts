@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { e2b } from "@computesdk/e2b";
 import { PROVIDERS, TARGET_SPEC } from "@sandbox-benchmarks/schema";
 import { config, NOVITA_E2B_DOMAIN, novitaCompute, novitaConnection, providers } from "./index.ts";
+import { runE2bCommandAsRoot } from "./lib/e2b-root.ts";
 import { assertProviderJoin } from "./lib/join.ts";
 
 describe("@sandbox-benchmarks/providers", () => {
@@ -69,6 +70,8 @@ describe("@sandbox-benchmarks/providers", () => {
 			expect(methodsOf(e2b({ apiKey: "e2b_unit-test-key" }))[method]).toBe(stock[method]);
 			expect(patched[method]).not.toBe(stock[method]);
 		}
+		expect(patched.runCommand).toBe(runE2bCommandAsRoot);
+		expect(patched.runCommand).not.toBe(stock.runCommand);
 		expect(compute.snapshot).toBeUndefined();
 		// `template` is a runtime property of the generated provider (computesdk's type doesn't model
 		// it), so reach through a structural cast to pin its removal too.
@@ -109,8 +112,12 @@ describe("@sandbox-benchmarks/providers", () => {
 	});
 
 	it("boots e2b from the configured template and daytona from the configured snapshot", () => {
-		const e2b = providers.find((p) => p.name === "e2b");
-		expect(e2b?.createOptions?.snapshotId).toBe(config.e2bTemplate);
+		const e2bAdapter = providers.find((p) => p.name === "e2b");
+		expect(e2bAdapter?.createOptions?.snapshotId).toBe(config.e2bTemplate);
+		const compute = e2bAdapter?.createCompute();
+		const methods = (compute as unknown as { sandbox: { methods: Record<string, unknown> } })
+			.sandbox.methods;
+		expect(methods.runCommand).toBe(runE2bCommandAsRoot);
 
 		const daytona = providers.find((p) => p.name === "daytona");
 		expect(daytona).toBeDefined();
@@ -122,6 +129,30 @@ describe("@sandbox-benchmarks/providers", () => {
 		const daytonaMeta = PROVIDERS.find((m) => m.id === "daytona");
 		expect(daytonaMeta?.requiredEnvVars).toEqual(["DAYTONA_API_KEY"]);
 		expect(daytona?.requiredEnvVars).toEqual(daytonaMeta?.requiredEnvVars);
+	});
+
+	it("runs E2B-compatible commands through envd as root without changing detached semantics", async () => {
+		const calls: Array<{ command: string; options?: { user?: string } }> = [];
+		const sandbox = {
+			commands: {
+				run: async (command: string, options?: { user?: string }) => {
+					calls.push({ command, options });
+					return { stdout: "ok", stderr: "", exitCode: 0 };
+				},
+			},
+		};
+		const result = await runE2bCommandAsRoot(sandbox as never, "echo hi", {
+			background: true,
+			cwd: "/work dir",
+			env: { TOKEN: "not a shell; value" },
+		});
+
+		expect(result).toMatchObject({ stdout: "ok", stderr: "", exitCode: 0 });
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.options).toEqual({ user: "root" });
+		expect(calls[0]?.command).toContain("nohup");
+		expect(calls[0]?.command).toContain("cd");
+		expect(calls[0]?.command).toContain("TOKEN=");
 	});
 });
 

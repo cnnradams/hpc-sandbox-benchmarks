@@ -10,6 +10,7 @@ import { modal } from "@computesdk/modal";
 import type { ProviderId } from "@sandbox-benchmarks/schema";
 import { TARGET_SPEC } from "@sandbox-benchmarks/schema";
 import { config } from "./config.ts";
+import { e2bCommandsAsRoot } from "./e2b-root.ts";
 import { novitaCompute } from "./novita.ts";
 import type { ProviderAdapter } from "./types.ts";
 
@@ -28,9 +29,11 @@ const MODAL_APP_NAME = "sandbox-benchmarks";
  */
 export const adapters: Record<ProviderId, ProviderAdapter> = {
 	// Boot the e2b template built from the toolchain image (computesdk maps snapshotId → the e2b
-	// template id/name). cpu/memory are pinned in the template's e2b.toml, not per-create.
+	// template id/name). cpu/memory are pinned in the template's e2b.toml, not per-create. The raw
+	// E2B SDK's root user is required because envd's injected default user cannot update the root-baked
+	// PTS registry; ComputeSDK does not expose that native command option, so patch this instance.
 	e2b: {
-		createCompute: () => e2b({}),
+		createCompute: () => e2bCommandsAsRoot(e2b({})),
 		createOptions: { snapshotId: config.e2bTemplate },
 	},
 	daytona: {
