@@ -161,6 +161,16 @@ export function daytonaTransientRef(
 	return `${registry}/${project}/${repository}:${tag}`;
 }
 
+/** Commands required to copy a buildx-pushed source into Daytona's transient registry. The explicit
+ *  pull is required because `docker buildx build --push` does not load the image into the daemon. */
+export function daytonaTransientPushCommands(image: string, transientRef: string): string[][] {
+	return [
+		["docker", "pull", image],
+		["docker", "tag", image, transientRef],
+		["docker", "push", transientRef],
+	];
+}
+
 /** Run a non-secret Docker command and fail with the exact executable/exit status. */
 async function runDocker(cmd: string[], log: Log): Promise<void> {
 	log(`$ ${cmd.join(" ")}`);
@@ -215,6 +225,8 @@ export async function bakeDaytonaSnapshot(name: string, image: string, log: Log)
 		...(daytonaCfg.target ? { target: daytonaCfg.target } : {}),
 	});
 
+	// The buildx publish lane does not load the pushed image into the runner's Docker daemon. Pull the
+	// immutable digest explicitly before tagging it for Daytona's transient registry.
 	// Upload fully before the destructive delete. A registry/auth/network failure therefore leaves an
 	// existing published snapshot intact and the delete→create outage is as short as the API permits.
 	const access = await transientPushAccess(apiKey, daytonaCfg.target);
@@ -222,8 +234,9 @@ export async function bakeDaytonaSnapshot(name: string, image: string, log: Log)
 	const tag = new Date().toISOString().replace(/\D/g, "");
 	const transientRef = daytonaTransientRef(access, image, tag);
 	try {
-		await runDocker(["docker", "tag", image, transientRef], log);
-		await runDocker(["docker", "push", transientRef], log);
+		for (const command of daytonaTransientPushCommands(image, transientRef)) {
+			await runDocker(command, log);
+		}
 	} finally {
 		// Credentials are short-lived, but proactively remove them from the shared runner's Docker config.
 		const logout = Bun.spawn(["docker", "logout", registry], {

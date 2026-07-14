@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { daytonaTransientRef, snapshotDestroyedMessage } from "./daytona.ts";
+import {
+	daytonaTransientPushCommands,
+	daytonaTransientRef,
+	snapshotDestroyedMessage,
+} from "./daytona.ts";
 
 // The published snapshot name a `promote --force` regenerates in place — the case where a create that
 // fails after the delete leaves a *public* artifact absent rather than stale.
@@ -67,5 +71,18 @@ describe("daytonaTransientRef", () => {
 				"upload",
 			),
 		).toThrow("incomplete upload destination");
+	});
+});
+
+describe("daytonaTransientPushCommands", () => {
+	it("pulls a buildx-pushed digest before tagging and pushing it", () => {
+		const source = "ghcr.io/starslingdev/toolchain@sha256:c70601f8c3c93bf6";
+		const destination = "cr.app.daytona.io/sbox-transient/ghcr.io/starslingdev/toolchain:upload";
+
+		expect(daytonaTransientPushCommands(source, destination)).toEqual([
+			["docker", "pull", source],
+			["docker", "tag", source, destination],
+			["docker", "push", destination],
+		]);
 	});
 });
