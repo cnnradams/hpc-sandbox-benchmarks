@@ -365,6 +365,38 @@ install_local_pts_profile() {
 	echo "Installed local PTS profile: ${dst} (PTS data dir: ${pts_dir})"
 }
 
+# Stage a vendored override for one pinned upstream `pts/` profile and discard the baked installed
+# copy so run_pts_benchmark verifies and installs the override. This preserves the upstream
+# `pts/<name>` identifier (and therefore the catalog join key) while letting us repair a broken
+# runner reproducibly instead of depending on a mutable OpenBenchmarking copy.
+# Usage: install_vendored_pts_profile <name-version>
+install_vendored_pts_profile() {
+	local name="${1:-}"
+	if [ -z "$name" ]; then
+		echo "ERROR: install_vendored_pts_profile requires a profile name" >&2
+		return 1
+	fi
+	local src="${REPO_ROOT}/packages/schema/src/pts-profiles/${name}"
+	if [ ! -d "$src" ]; then
+		echo "ERROR: install_vendored_pts_profile: source profile not found: ${src}" >&2
+		return 1
+	fi
+
+	pts_init
+	local pts_dir profile_dst installed_dst
+	pts_dir="$(pts_user_dir)"
+	profile_dst="${pts_dir}/test-profiles/pts/${name}"
+	installed_dst="${pts_dir}/installed-tests/pts/${name}"
+	mkdir -p "$(dirname "$profile_dst")"
+	rm -rf "$profile_dst"
+	cp -r "$src" "$profile_dst"
+	# The image bakes the upstream profile. Removing only this pinned install makes the ordinary
+	# run_pts_benchmark path reinstall our staged source and retain all of its exit/registry checks.
+	rm -rf "$installed_dst"
+
+	echo "Staged vendored PTS override: ${profile_dst} (removed ${installed_dst})"
+}
+
 # Install and run one PTS test, capturing timing via bench_cmd and copying the result XML to
 # benchmark-results/<prefix>.xml (the contract the results extractor reads).
 # Usage: run_pts_benchmark <test-name> <results-prefix>
