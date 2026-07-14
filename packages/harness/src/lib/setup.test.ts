@@ -28,6 +28,12 @@ describe("setupSteps", () => {
 
 	it("does not install repository developer tools inside benchmark sandboxes", () => {
 		expect(labels).not.toContain("mise install");
+		const nodeStep = setupSteps(SUITES["cpu-node"]).find(
+			(step) => step.label === "setup node 22 + pnpm 10",
+		);
+		expect(nodeStep?.script).toContain('cd "$HOME"');
+		expect(nodeStep?.script).toContain("mise use --global");
+		expect(nodeStep?.script).not.toContain(`cd "$HOME/sandbox-benchmarks" && mise use`);
 	});
 
 	it("clones this repo by default, so the in-sandbox producer matches the harness", () => {

@@ -80,7 +80,11 @@ export function setupSteps(suite: Suite): SetupStep[] {
 	if (suite.setupNode) {
 		steps.push({
 			label: "setup node 22 + pnpm 10",
-			script: `cd ${DIR} && mise use --yes node@22 pnpm@10 && node -v && pnpm -v`,
+			// Activate only the benchmark runtimes from outside the checkout. Running `mise use` in
+			// the repo also resolves its developer-only aqua tools, so concurrent stock-image jobs can
+			// exhaust GitHub's anonymous API quota before the benchmark starts. The global config is
+			// inherited when later `mise run` commands enter the checkout; task auto-install stays off.
+			script: `cd "$HOME" && mise use --global --yes node@22 pnpm@10 && node -v && pnpm -v`,
 			timeoutMs: 10 * MIN,
 			retries: 2,
 		});
