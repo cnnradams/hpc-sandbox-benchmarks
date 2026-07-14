@@ -38,12 +38,14 @@ export const adapters: Record<ProviderId, ProviderAdapter> = {
 	},
 	daytona: {
 		// The account API key; the toolchain snapshot and runner target are pinned per-create. `target`
-		// rides the wrapper's create-options passthrough into Daytona's createParams. No requiredEnvVars
-		// override needed — it falls back to the schema meta's static ["DAYTONA_API_KEY"], so a missing
-		// credential skips (not errors).
+		// and autoStopInterval ride the wrapper's provider-options passthrough into Daytona's native
+		// createParams. The universal `timeout` is only the Daytona SDK create-call deadline — it does
+		// not extend sandbox lifetime — so disable native auto-stop and rely on the harness's guaranteed
+		// teardown. No requiredEnvVars override needed: the schema meta owns DAYTONA_API_KEY.
 		createCompute: () => daytona({ apiKey: daytonaCfg.apiKey }),
 		createOptions: {
 			snapshotId: daytonaCfg.snapshot,
+			autoStopInterval: 0,
 			...(daytonaCfg.target ? { target: daytonaCfg.target } : {}),
 		},
 	},
