@@ -14,7 +14,7 @@ import { config } from "@sandbox-benchmarks/providers";
 import type { ProviderId } from "@sandbox-benchmarks/schema";
 import { bakeDaytonaSnapshot } from "../lib/bake/daytona.ts";
 import { bakeE2bTemplate } from "../lib/bake/e2b.ts";
-import { buildAndPushCandidate } from "../lib/bake/image.ts";
+import { buildAndPushCandidate, resolveImageDigestRef } from "../lib/bake/image.ts";
 import { bakeModalImage } from "../lib/bake/modal.ts";
 import { bakeNovitaTemplate } from "../lib/bake/novita.ts";
 import { promoteAll } from "../lib/bake/promote.ts";
@@ -34,14 +34,6 @@ const bakers: Record<ProviderId, (log: Log) => Promise<void>> = {
 	},
 	novita: (log) =>
 		bakeNovitaTemplate(config.novitaTemplateCandidate, config.toolchainImageCandidate, log),
-};
-
-const candidateRefs = {
-	e2bTemplateCandidate: config.e2bTemplateCandidate,
-	daytonaSnapshotCandidate: config.daytonaSnapshotCandidate,
-	novitaTemplateCandidate: config.novitaTemplateCandidate,
-	toolchainImageCandidate: config.toolchainImageCandidate,
-	daytonaTarget: config.daytona.target,
 };
 
 if (import.meta.main) {
@@ -85,6 +77,27 @@ if (import.meta.main) {
 			process.exit(1);
 		}
 	}
+
+	// Modal's registry importer, like the remote E2B-compatible builders, may cache a mutable tag.
+	// Resolve once after the push and validate the exact candidate bytes by immutable digest. This also
+	// makes a tag change between provider bakes unable to redirect Modal's validation to different bytes.
+	let pinnedCandidateImage: string;
+	try {
+		pinnedCandidateImage = await resolveImageDigestRef(config.toolchainImageCandidate);
+		log(`>>> candidate image pinned for validation: ${pinnedCandidateImage}`);
+	} catch (err) {
+		log(
+			`<<< could not resolve candidate image digest — ${err instanceof Error ? err.message : String(err)}`,
+		);
+		process.exit(1);
+	}
+	const candidateRefs = {
+		e2bTemplateCandidate: config.e2bTemplateCandidate,
+		daytonaSnapshotCandidate: config.daytonaSnapshotCandidate,
+		novitaTemplateCandidate: config.novitaTemplateCandidate,
+		toolchainImageCandidate: pinnedCandidateImage,
+		daytonaTarget: config.daytona.target,
+	};
 
 	const runs = await forEachProviderWithCreds(
 		async (provider) => {

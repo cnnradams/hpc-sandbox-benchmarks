@@ -120,6 +120,9 @@ jobs:
           no-cache: true
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+      # Daytona's two remote-registry snapshot paths reject this otherwise valid public GHCR image.
+      # Its documented local-image path (`snapshot push`) avoids that importer. Pin + verify the
+      # official CLI binary, and keep it in RUNNER_TEMP rather than mutating the runner image.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
       - name: Log in to the container registry

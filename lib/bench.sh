@@ -339,13 +339,13 @@ run_pts_benchmark() {
 	# pre-installs every registered profile): batch-install would only no-op through several seconds
 	# of PHP. Probe the ONE data dir this PTS invocation will actually use (pts_init first, so
 	# pts_user_dir doesn't cache the $HOME fallback on a fresh machine — the fio_direct_choice
-	# precedent), and require the pts-install.xml manifest, not the bare directory: PTS only treats a
+	# precedent), and require the pts-install.json manifest, not the bare directory: PTS only treats a
 	# test as installed once that manifest exists, so a batch-install killed mid-build would otherwise
 	# permanently disable both install and run. (Trade-off vs full batch-install: PTS's same-version
 	# reinstall triggers — installer checksum, system hash — are bypassed for baked profiles.)
 	local installed=""
 	pts_init
-	if [ -f "$(pts_user_dir)/installed-tests/${test_name}/pts-install.xml" ]; then
+	if [ -f "$(pts_user_dir)/installed-tests/${test_name}/pts-install.json" ]; then
 		installed=1
 	fi
 	if [ -n "$installed" ]; then
@@ -361,9 +361,9 @@ run_pts_benchmark() {
 		# `||` branch above is dead for the common failure — a missing build dependency. Without this
 		# the leaf proceeds to batch-run, burns its whole budget producing nothing, and lands on the
 		# generic "produced no composite.xml" skip that names the wrong cause. Re-probe the manifest.
-		if [ ! -f "$(pts_user_dir)/installed-tests/${test_name}/pts-install.xml" ]; then
+		if [ ! -f "$(pts_user_dir)/installed-tests/${test_name}/pts-install.json" ]; then
 			echo "WARNING: PTS reported success but ${test_name} is not installed (see install-failed.log)"
-			skip_result "PTS install of ${test_name} failed (exit 0, no pts-install.xml)" "$prefix"
+			skip_result "PTS install of ${test_name} failed (exit 0, no pts-install.json)" "$prefix"
 			return 0
 		fi
 	fi

@@ -37,6 +37,8 @@ export interface SmokeExecResult {
 }
 export type SmokeExec = (cmd: string) => Promise<SmokeExecResult>;
 
+const expectedPtsProfileCount = pins.ptsInstallTests.split(/\s+/).filter(Boolean).length;
+
 /**
  * The probes, in run order. Expects are pinned to the same pins.ts that built the image, so this
  * asserts the *exact* toolchain is present — not merely that "a" node/python exists.
@@ -55,15 +57,15 @@ export const smokeChecks: readonly SmokeCheck[] = [
 	{ name: "jc", cmd: "jc --version", expect: pins.jcVersion },
 	{ name: "quarto", cmd: "quarto --version", expect: pins.quartoVersion },
 	{ name: "warp", cmd: "warp --version", expect: pins.warpVersion },
-	// PTS offline caches were pre-seeded (the whole point of baking the base). `find … -type f` lists
-	// the cached files; the trailing-slash expect matches a real file path (…/download-cache/<file>)
-	// but NOT find's missing-dir error (…/download-cache'), so this proves the cache is NON-EMPTY —
-	// not merely that the directory exists. A single command with no shell operators, so it behaves
-	// the same whether the executor runs it through a shell or via exec.
+	// Every pinned PTS profile was pre-installed for offline runs (the whole point of baking the base).
+	// Exact count is deliberate: a mutable-tag cache once made E2B/Novita validate an old two-profile
+	// image while the current candidate held nine. The sentinel also avoids substring false positives.
 	{
-		name: "pts-download-cache",
-		cmd: "find /var/lib/phoronix-test-suite/download-cache -type f",
-		expect: "download-cache/",
+		name: "pts-installed-tests",
+		cmd:
+			"count=$(find /var/lib/phoronix-test-suite/installed-tests -name pts-install.json -type f | wc -l); " +
+			`echo "pts-profile-count=$count"; test "$count" -eq ${expectedPtsProfileCount}`,
+		expect: `pts-profile-count=${expectedPtsProfileCount}`,
 	},
 	// The enforced verification manifest is present (proves the base build's 99-manifest step ran)…
 	{ name: "manifest", cmd: "cat /toolchain-manifest.json", expect: TOOLCHAIN_IMAGE_NAME },

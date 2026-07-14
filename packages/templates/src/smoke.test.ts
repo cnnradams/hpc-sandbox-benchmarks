@@ -13,6 +13,13 @@ describe("@sandbox-benchmarks/templates smoke", () => {
 		}
 	});
 
+	it("requires every pinned PTS profile, so a stale partial image cannot pass smoke", () => {
+		const pts = smokeChecks.find((check) => check.name === "pts-installed-tests");
+		expect(pts?.expect).toBe("pts-profile-count=9");
+		expect(pts?.cmd).toContain('echo "pts-profile-count=$count"');
+		expect(pts?.cmd).toContain('test "$count" -eq 9');
+	});
+
 	it("emits a bash script asserting every probe", () => {
 		const script = smokeBashScript();
 		expect(script).toContain("set -euo pipefail");

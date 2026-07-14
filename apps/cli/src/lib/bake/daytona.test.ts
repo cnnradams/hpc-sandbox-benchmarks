@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { snapshotDestroyedMessage } from "./daytona.ts";
+import { daytonaTransientRef, snapshotDestroyedMessage } from "./daytona.ts";
 
 // The published snapshot name a `promote --force` regenerates in place — the case where a create that
 // fails after the delete leaves a *public* artifact absent rather than stale.
@@ -25,5 +25,37 @@ describe("snapshotDestroyedMessage", () => {
 		// listSnapshotsByName sweeps every snapshot of the name in any state (a failed mid-create leaves
 		// one `get` won't return), so the count is genuinely unbounded above 1 — don't hardcode "1".
 		expect(snapshotDestroyedMessage(PUBLISHED, 3, "boom")).toContain("deleting 3 pre-existing");
+	});
+});
+
+describe("daytonaTransientRef", () => {
+	it("preserves the source repository and replaces its tag under Daytona's transient project", () => {
+		expect(
+			daytonaTransientRef(
+				{ registryUrl: "https://cr.app.daytona.io/", project: "/sbox-transient/" },
+				"ghcr.io/starslingdev/toolchain:v1-candidate",
+				"20260714041422",
+			),
+		).toBe("cr.app.daytona.io/sbox-transient/ghcr.io/starslingdev/toolchain:20260714041422");
+	});
+
+	it("does not mistake a registry port for an image tag", () => {
+		expect(
+			daytonaTransientRef(
+				{ registryUrl: "registry.example:5000", project: "transient" },
+				"registry.example:5000/org/image",
+				"upload",
+			),
+		).toBe("registry.example:5000/transient/registry.example:5000/org/image:upload");
+	});
+
+	it("rejects incomplete registry credentials before invoking Docker", () => {
+		expect(() =>
+			daytonaTransientRef(
+				{ registryUrl: "cr.app.daytona.io", project: "" },
+				"ghcr.io/o/image:v1",
+				"upload",
+			),
+		).toThrow("incomplete upload destination");
 	});
 });
