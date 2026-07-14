@@ -33,6 +33,9 @@ describe("setupSteps", () => {
 		);
 		expect(nodeStep?.script).toContain('cd "$HOME"');
 		expect(nodeStep?.script).toContain("mise use --global");
+		expect(nodeStep?.script).toContain("node@22.22.3");
+		expect(nodeStep?.script).toContain("npm install --global pnpm@10.34.3");
+		expect(nodeStep?.script).not.toMatch(/mise use[^&]*pnpm/);
 		expect(nodeStep?.script).not.toContain(`cd "$HOME/sandbox-benchmarks" && mise use`);
 	});
 

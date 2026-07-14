@@ -23,9 +23,12 @@ const CLONE_URL = REPO_TOKEN
 // Resolved in-sandbox: images differ on user (root vs daytona), so the checkout lives under $HOME.
 export const DIR = '"$HOME/sandbox-benchmarks"';
 
-// mise/PTS versions for the runtime-setup fallback path (no-ops on the baked image, which already
-// ships them). Kept as best-effort constants rather than a pins import to keep the harness decoupled.
+// Runtime versions for the stock-image fallback path (no-ops on the baked image, which already
+// ships them). Keep node/pnpm aligned with packages/templates/images/base/mise.toml. These stay as
+// local constants rather than a templates-package import so the harness remains decoupled.
 const MISE_VERSION = "v2026.5.16";
+const NODE_VERSION = "22.22.3";
+const PNPM_VERSION = "10.34.3";
 const PTS_VERSION = "10.8.4";
 
 export interface SetupStep {
@@ -80,11 +83,17 @@ export function setupSteps(suite: Suite): SetupStep[] {
 	if (suite.setupNode) {
 		steps.push({
 			label: "setup node 22 + pnpm 10",
-			// Activate only the benchmark runtimes from outside the checkout. Running `mise use` in
-			// the repo also resolves its developer-only aqua tools, so concurrent stock-image jobs can
-			// exhaust GitHub's anonymous API quota before the benchmark starts. The global config is
-			// inherited when later `mise run` commands enter the checkout; task auto-install stays off.
-			script: `cd "$HOME" && mise use --global --yes node@22 pnpm@10 && node -v && pnpm -v`,
+			// Activate only the benchmark runtimes from outside the checkout. Exact Node avoids version
+			// discovery, and pnpm comes from npm rather than mise's GitHub-API-backed aqua plugin. Blaxel
+			// matrix cells share one unauthenticated egress IP, so even the one pnpm API lookup can hit an
+			// exhausted 60-request quota. Later `mise run` commands inherit the global Node config while
+			// task auto-install stays off. The pinned baked image takes the fast path for both checks.
+			script: [
+				`cd "$HOME"`,
+				`(node -e 'process.exit(process.versions.node === "${NODE_VERSION}" ? 0 : 1)' 2>/dev/null || mise use --global --yes node@${NODE_VERSION})`,
+				`if command -v pnpm >/dev/null 2>&1 && [ "$(pnpm -v)" = "${PNPM_VERSION}" ]; then :; else npm install --global pnpm@${PNPM_VERSION} && mise reshim; fi`,
+				"node -v && pnpm -v",
+			].join(" && "),
 			timeoutMs: 10 * MIN,
 			retries: 2,
 		});
