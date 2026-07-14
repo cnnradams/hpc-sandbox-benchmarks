@@ -181,12 +181,13 @@ export const PREAMBLE = [
 	// E2B-compatible builders inject an unprivileged runtime user. Point PTS at the root-baked profile
 	// registry explicitly even if a provider strips the Docker ENV while importing the image.
 	"if [ -d /var/lib/phoronix-test-suite ]; then export PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/; fi",
-	// Honour each PTS profile's TimesToRun (lib/bench.sh otherwise forces a single pass). The sandbox
-	// is the statistical-confidence path: the in-sandbox repeats give p50/stdev per Metric.
-	// BENCH_PASSES=1 (host env) opts a run out for fast contract-verification iteration -- one pass
-	// per task, ~2x faster on multi-pass suites (profiles pin TimesToRun=2); never set it for a run
-	// whose numbers you publish.
-	...(process.env.BENCH_PASSES === "1" ? [] : ["export PTS_RESPECT_TIMES_TO_RUN=1"]),
+	// Published comparisons use exactly five trials per PTS case. Five is the smallest balanced sample
+	// for which the leaderboard's exact two-sided Mann-Whitney test can reach p < 0.05; fixing the count
+	// also prevents PTS's variance-driven policy from giving noisy providers 20-40 trials until the
+	// suite times out. BENCH_PASSES=1 keeps contract-verification runs at one pass via lib/bench.sh.
+	...(process.env.BENCH_PASSES === "1"
+		? []
+		: ["export PTS_RESPECT_TIMES_TO_RUN=1", "export FORCE_TIMES_TO_RUN=5"]),
 	'if [ "$(id -u)" = 0 ]; then SUDO=""; elif command -v sudo >/dev/null 2>&1; then SUDO="sudo -E"; else SUDO=""; fi',
 ].join("; ");
 

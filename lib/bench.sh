@@ -245,11 +245,10 @@ _configure_pts_batch() {
 	# name would let a failed later leaf collect an earlier leaf's merged composite as its own.
 	export TEST_RESULTS_DESCRIPTION=ci
 	export TEST_RESULTS_IDENTIFIER=ci
-	# FORCE_TIMES_TO_RUN=1 pins every test to a single pass (fast, but no in-sandbox repeats to
-	# aggregate). The sandbox harness sets PTS_RESPECT_TIMES_TO_RUN=1 to opt out, so PTS honours each
-	# profile's TimesToRun (our profiles pin 2 — the floor; PTS re-runs beyond it when a test's
-	# stddev stays high) and writes the repeated samples our normalizer reads from RawString — the
-	# statistical confidence we want there.
+	# FORCE_TIMES_TO_RUN=1 pins contract-verification runs to a single pass. Published sandbox runs
+	# export PTS_RESPECT_TIMES_TO_RUN=1 plus FORCE_TIMES_TO_RUN=5 in the harness preamble: five balanced
+	# trials are enough for the leaderboard's exact significance test, while disabling PTS's adaptive
+	# variance policy (which otherwise expanded noisy fio cases to 20-40 runs and exhausted the suite).
 	if [ -z "${PTS_RESPECT_TIMES_TO_RUN:-}" ]; then
 		export FORCE_TIMES_TO_RUN=1
 	fi

@@ -44,6 +44,11 @@ describe("sandbox preamble", () => {
 	it("reuses the baked PTS registry for an injected unprivileged runtime user", () => {
 		expect(PREAMBLE).toContain("PTS_USER_PATH_OVERRIDE=/var/lib/phoronix-test-suite/");
 	});
+
+	it("uses five fixed PTS trials for a publishable comparison", () => {
+		expect(PREAMBLE).toContain("PTS_RESPECT_TIMES_TO_RUN=1");
+		expect(PREAMBLE).toContain("FORCE_TIMES_TO_RUN=5");
+	});
 });
 
 describe("shellQuote", () => {
